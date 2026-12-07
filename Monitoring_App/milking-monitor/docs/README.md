@@ -18,6 +18,7 @@ flowchart LR
     Go2RTC -->|RTSP input| Inference[FastAPI Inference Service]
     Go2RTC -->|WebRTC / stream API| Web
     Web -->|Drizzle ORM| DB[(PostgreSQL)]
+    Web -->|Cache-aside reads, fills, invalidation| Cache[(Redis analytics cache)]
     Web -->|Start/stop session| Inference
     Inference -->|Authenticated event POST| Web
     Web -->|SSE session events| Supervisor
@@ -30,6 +31,7 @@ flowchart LR
 | Next.js web app | Authentication, session management, dashboard, reports, API routes | `3000` |
 | FastAPI inference service | Session workers, frame processing, detection, task events | `8001` |
 | go2rtc | RTSP restreaming and browser-friendly WebRTC access | `1984`, `8554`, `8555` |
+| Redis | Cache-aside storage for dashboard analytics | `6379` |
 | PostgreSQL | Sessions, cow processes, task events, reports, audit data | `5432` |
 | Hybrid model package | Feature extraction, LSTM definition, training and checkpoints | Python package |
 
@@ -63,6 +65,7 @@ flowchart TB
 
     subgraph Data["Persistence and delivery"]
         Store[Data store and validation]
+        Cache[(Redis analytics cache)]
         PG[(PostgreSQL)]
         SSE[SSE broadcaster]
         Reports[DOCX report generator]
@@ -70,6 +73,7 @@ flowchart TB
 
     Stream -->|RTSP| Runner
     UI --> API
+    API -->|cache-aside analytics| Cache
     API -->|POST /session-window| Worker
     Worker --> Runner
     Runner --> YOLO
@@ -95,8 +99,13 @@ flowchart TB
    over HTTP.
 3. **go2rtc** isolates camera protocol handling from browser and inference
    consumers. It can expose live streams and local fallback video.
-4. **PostgreSQL** stores durable business data. The in-memory SSE broadcaster
-   provides low-latency updates for connected dashboard clients.
+4. **Redis** caches expensive dashboard analytics using cache-aside reads. The
+   web application invalidates cached analytics after relevant writes; entries
+   also expire after 30 seconds.
+5. **PostgreSQL** remains the source of truth for durable business data. If Redis
+   is unavailable, the web application computes analytics directly from
+   PostgreSQL. The in-memory SSE broadcaster provides low-latency updates for
+   connected dashboard clients.
 
 ## 3. UML Runtime Sequence
 
@@ -266,6 +275,9 @@ and the session runner can use the basic YOLO path.
   contract before persistence.
 - **Deduplication:** task-event fingerprints prevent repeated task records.
 - **Rate limiting:** the ingest route limits event traffic per client.
+- **Analytics caching:** dashboard aggregates use Redis cache-aside reads with
+  write-triggered version invalidation and a 30-second TTL. Redis failures fall
+  back to PostgreSQL.
 - **Health checks:** `/`, `/health`, `/ready`, and `/hybrid-status` expose
   service and model readiness.
 - **Session safety:** the inference service tracks active runners, supports

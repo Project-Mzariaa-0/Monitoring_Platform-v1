@@ -148,16 +148,24 @@ Production configuration and operational procedures are documented in:
 
 ### go2rtc
 
-- **Image**: `alexxit/go2rtc`
+- **Image**: `alexxit/go2rtc:1.10.0`
 - **Ports**: 1984 (API), 8554 (RTSP), 8555 (WebRTC)
 - **Config**: `apps/go2rtc/go2rtc.yaml`
 - **Purpose**: Receives RTSP camera streams and restreams them to the browser via WebRTC
 - **Built-in UI**: `http://localhost:1984` (for debugging streams)
 - **API**: `http://localhost:1984/api/streams` (list configured streams)
 
+### Redis cache
+
+- **Image**: `redis:7-alpine`
+- **Purpose**: Cache-aside storage for dashboard analytics, invalidated after relevant writes
+- **Persistence**: Disabled; cached values expire after 30 seconds
+- **Failure behavior**: Analytics load directly from PostgreSQL when Redis is unavailable
+
 ### Web App (Next.js)
 
 - **Framework**: Next.js 15 (App Router)
+- **Runtime**: Node.js 24
 - **Port**: 3000
 - **Auth**: NextAuth v4 (Credentials + Email via Resend)
 - **Database**: PostgreSQL via Drizzle ORM
@@ -188,7 +196,7 @@ Production configuration and operational procedures are documented in:
 
 ### Inference Service (FastAPI)
 
-- **Framework**: FastAPI (Python 3.12)
+- **Framework**: FastAPI (Python 3.13)
 - **Port**: 8001
 - **ML Model**: YOLOv8 (Ultralytics)
 - **Video**: OpenCV (headless)
